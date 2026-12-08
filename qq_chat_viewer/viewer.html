@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' file: data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>QQ 聊天查看器</title>
+<style>
+:root {
+  color-scheme: light;
+  font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  color: #14233a;
+  background: #eef3f9;
+  --paper:#fff;
+  --line:#d9e4ee;
+  --sub:#506678;
+  --accent:#1d52b1;
+  --selected:#e7efff;
+  --danger:#942c31;
+}
+* { box-sizing:border-box; }
+body { margin:0; }
+[hidden] { display:none!important; }
+button,input { font:inherit; }
+button,a { -webkit-tap-highlight-color:transparent; }
+button { cursor:pointer; }
+button[disabled] { cursor:default; opacity:.52; }
+:focus-visible { outline:2px solid #2577ea; outline-offset:3px; }
+.shell { width:min(1480px,100%); margin:auto; padding:0 clamp(15px,4vw,58px) 40px; }
+.mast { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:16px; min-height:76px; }
+.brand { display:flex; align-items:center; gap:12px; }
+.mark { width:36px; height:36px; border-radius:11px; background:#142b55; color:#fff; display:grid; place-items:center; }
+.mark svg { width:22px; height:22px; }
+h1,h2,h3,p { margin:0; }
+h1 { font-size:1.3rem; letter-spacing:.01em; }
+.actions,.row-actions,.files { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.button {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px;
+  border:1px solid #bdccdf; border-radius:9px; padding:8px 12px; min-height:38px;
+  background:#fff; color:#233f67; text-decoration:none; font-size:.92rem;
+}
+.button:hover:not([disabled]) { background:#f2f6fe; }
+.primary { border-color:var(--accent); background:var(--accent); color:#fff; }
+.primary:hover:not([disabled]) { background:#153f8d; }
+.panel { background:var(--paper); border:1px solid var(--line); border-radius:14px; }
+.sources { padding:17px 18px 15px; margin-bottom:14px; }
+.sources h2 { font-size:1.08rem; margin-bottom:13px; }
+.backup-fields { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; align-items:end; }
+.manual { margin-top:14px; border-top:1px solid var(--line); padding-top:10px; }
+.manual summary { cursor:pointer; color:var(--accent); font-size:.88rem; }
+.manual .fields { margin-top:12px; }
+.fields { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.14fr) auto; gap:14px; align-items:end; }
+.field { display:flex; flex-direction:column; min-width:0; gap:6px; }
+.field label,.label { font-size:.9rem; font-weight:600; }
+.optional { color:var(--sub); font-weight:400; }
+.pathbox { display:flex; align-items:stretch; border:1px solid #b6c8da; border-radius:9px; background:#fbfcfe; }
+.pathbox input { border:0; background:transparent; min-width:0; flex:1; padding:9px 10px; }
+.pathbox button { border:0; border-inline-start:1px solid #d9e4ee; background:none; padding:0 9px; color:#2259a5; font-size:.83rem; white-space:nowrap; }
+.pathbox button:hover { background:#eaf1ff; }
+.pathbox input:focus-visible { outline-offset:-2px; }
+.notice { margin-top:9px; min-height:1.4em; font-size:.88rem; line-height:1.5; color:var(--sub); overflow-wrap:anywhere; }
+.error { color:var(--danger); }
+.export-result { padding:12px 15px; margin-bottom:14px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.export-result strong { display:block; margin-bottom:4px; }
+.export-result code { overflow-wrap:anywhere; display:block; }
+.workspace { display:grid; grid-template-columns:minmax(200px,278px) minmax(0,1fr); gap:14px; align-items:start; }
+.sessions { padding:12px 9px; position:sticky; top:12px; }
+.sessions h2 { padding:5px 10px 7px; font-size:1rem; }
+#summary { padding:0 10px 8px; color:var(--sub); font-size:.86rem; }
+#conversations { display:grid; gap:3px; max-height:68vh; overflow:auto; padding:3px; }
+.conversation {
+  display:grid; grid-template-columns:32px minmax(0,1fr) auto;
+  gap:9px; align-items:center; text-align:left; width:100%; border:1px solid transparent;
+  color:inherit; padding:8px; background:transparent; border-radius:9px;
+}
+.conversation:hover { background:#f1f5fa; }
+.conversation[aria-pressed="true"] { background:var(--selected); border-color:#d2e0ff; }
+.conv-icon { width:32px; height:32px; display:grid; place-items:center; border-radius:8px; color:#1d4c98; background:#e6effa; font-size:.82rem; font-weight:700; }
+.conv-name { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:.91rem; font-weight:600; }
+.conv-scope,.count { color:var(--sub); font-size:.82rem; }
+.view { min-height:440px; }
+.view-head { padding:15px 20px; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:13px; flex-wrap:wrap; }
+.view-head h2 { font-size:1.18rem; overflow-wrap:anywhere; }
+.search { display:flex; align-items:center; gap:7px; min-width:min(100%,270px); }
+.search input { width:100%; padding:8px 10px; border:1px solid #b6c8da; border-radius:8px; }
+#messages { padding:0 clamp(12px,2.8vw,30px); }
+.empty { min-height:325px; display:grid; place-items:center; padding:28px; text-align:center; color:var(--sub); }
+.empty h3 { color:#223c61; margin-bottom:7px; font-size:1.1rem; }
+.day { text-align:center; color:var(--sub); font-size:.87rem; margin:17px 0 3px; }
+.message { display:grid; grid-template-columns:34px minmax(0,1fr); gap:10px; padding:12px 0 14px; border-bottom:1px solid #e7eef5; }
+.avatar { width:34px; height:34px; border-radius:10px; display:grid; place-items:center; font-size:.89rem; font-weight:700; color:#245086; background:#e7f0fb; }
+.message:nth-child(3n) .avatar { color:#205853; background:#e3f2ef; }
+.message:nth-child(3n+1) .avatar { color:#514789; background:#eeeafb; }
+.byline { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; margin-bottom:6px; }
+.author { font-size:.95rem; overflow-wrap:anywhere; }
+.meta { color:var(--sub); font-size:.84rem; overflow-wrap:anywhere; }
+.body { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.62; }
+.attachments { margin-top:9px; display:flex; flex-wrap:wrap; gap:8px; align-items:start; }
+.attachment { padding:0; background:#f5f8fc; border:1px solid #d6e2ee; border-radius:9px; overflow:hidden; text-align:left; max-width:100%; color:#263d5d; }
+.attachment img { display:block; max-width:min(100%,275px); max-height:200px; object-fit:contain; }
+.attachment.emoji img { min-width:32px; max-width:92px; max-height:92px; }
+.attachment span { display:block; padding:5px 8px; font-size:.84rem; overflow-wrap:anywhere; }
+.missing { border-style:dashed; }
+.footer { min-height:62px; display:flex; justify-content:space-between; align-items:center; padding:11px 20px; flex-wrap:wrap; gap:10px; color:var(--sub); font-size:.89rem; }
+dialog { width:min(560px,calc(100% - 32px)); border:1px solid var(--line); border-radius:13px; padding:19px; color:inherit; box-shadow:0 20px 75px #18263755; }
+dialog::backdrop { background:#162541a8; }
+dialog h2 { font-size:1.17rem; margin-bottom:11px; }
+dialog .row-actions { justify-content:flex-end; margin-top:14px; }
+#lightbox { width:auto; max-width:calc(100% - 26px); max-height:calc(100% - 26px); padding:12px; }
+#lightbox header { display:flex; align-items:center; justify-content:space-between; gap:14px; margin-bottom:10px; }
+#lightbox img { display:block; width:auto; height:auto; max-height:77vh; max-width:84vw; }
+@media(max-width:950px) {
+  .fields { grid-template-columns:1fr 1fr; }
+  .fields>.primary { justify-self:start; }
+}
+@media(max-width:680px) {
+  .backup-fields,.fields,.workspace { grid-template-columns:1fr; }
+  .backup-fields>.primary { justify-self:start; }
+  .sessions { position:static; }
+  #conversations { display:flex; overflow:auto; }
+  .conversation { width:auto; flex:0 0 auto; max-width:210px; }
+  .export-result { align-items:start; flex-direction:column; }
+  .view-head,.footer { padding-inline:12px; }
+  .search { width:100%; }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="mast">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-5 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z"/><path d="M7 9h10m-10 4h7"/></svg></span>
+      <h1>QQ 聊天查看器</h1>
+    </div>
+    <div class="actions" id="live-actions">
+      <button class="button" type="button" id="sources-toggle" aria-controls="sources" aria-expanded="true">数据库与图片库</button>
+      <button class="button primary" type="button" id="pack-open" disabled>打包到文件夹</button>
+    </div>
+    <div class="files" id="offline-files" hidden>
+      <a class="button" href="messages.json" download>明文 JSON</a>
+      <a class="button" href="messages.txt" download>聊天 TXT</a>
+    </div>
+  </header>
+
+  <section class="panel sources" id="sources" aria-labelledby="source-title">
+    <h2 id="source-title">打开 QQ 备份目录</h2>
+    <div class="backup-fields">
+      <div class="field">
+        <label for="backup-folder">备份目录</label>
+        <div class="pathbox"><input id="backup-folder" autocomplete="off" placeholder="包含 LOGIN.DB、NT_MSG、NT_DATA 的上一级目录"><button type="button" id="pick-backup">选择目录</button></div>
+      </div>
+      <button class="button primary" type="button" id="open-folder">直接打开</button>
+    </div>
+    <p id="notice" class="notice" role="status">首次打开后会记住该目录，下次启动自动读取。</p>
+    <details class="manual">
+      <summary>手动选择数据库与图片库</summary>
+      <div class="fields">
+      <div class="field">
+        <label for="database">已解密的数据库</label>
+        <div class="pathbox"><input id="database" autocomplete="off" placeholder="例如 nt_msg_plain.db"><button type="button" id="pick-database">选择文件</button></div>
+      </div>
+      <div class="field">
+        <label for="library">本地图片库 <span class="optional">可选</span></label>
+        <div class="pathbox"><input id="library" autocomplete="off" placeholder="图片文件夹或聊天归档数据库"><button type="button" id="pick-library">文件夹</button><button type="button" id="pick-library-db">数据库</button></div>
+      </div>
+        <button class="button" type="button" id="open-database">打开数据库</button>
+      </div>
+    </details>
+  </section>
+
+  <section class="panel export-result" id="export-result" hidden aria-live="polite">
+    <div><strong id="export-summary"></strong><code id="export-path"></code></div>
+    <button class="button" type="button" id="reveal">打开保存位置</button>
+  </section>
+
+  <div class="workspace">
+    <aside class="panel sessions">
+      <h2>会话</h2>
+      <p id="summary">尚未打开数据库</p>
+      <nav id="conversations" aria-label="会话列表"></nav>
+    </aside>
+    <main class="panel view">
+      <header class="view-head">
+        <h2 id="heading">全部消息</h2>
+        <label class="search" for="search"><span>搜索</span><input type="search" id="search" placeholder="正文、发送者或群名" disabled></label>
+      </header>
+      <div id="messages"></div>
+      <footer class="footer">
+        <span id="range" aria-live="polite"></span>
+        <div class="row-actions">
+          <button class="button" type="button" id="prev" disabled>上一页</button>
+          <button class="button" type="button" id="next" disabled>下一页</button>
+        </div>
+      </footer>
+    </main>
+  </div>
+</div>
+
+<dialog id="pack-dialog" aria-labelledby="pack-title">
+  <h2 id="pack-title">打包聊天记录</h2>
+  <div class="field">
+    <label for="destination">保存到本地文件夹</label>
+    <div class="pathbox"><input id="destination" autocomplete="off" placeholder="选择一个已存在的保存目录"><button type="button" id="pick-destination">选择文件夹</button></div>
+  </div>
+  <p class="notice" id="pack-notice">打包整个数据库，包含离线网页、明文数据、SQLite 副本和可用媒体。</p>
+  <div class="row-actions">
+    <button class="button" type="button" id="pack-close">关闭</button>
+    <button class="button primary" type="button" id="pack-confirm">开始打包</button>
+  </div>
+</dialog>
+
+<dialog id="lightbox" aria-label="图片预览">
+  <header><strong id="lightbox-label"></strong><button class="button" type="button" id="lightbox-close">关闭</button></header>
+  <img id="lightbox-image" alt="">
+</dialog>
+
+<!--PORTABLE_DATA-->
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const n = new Intl.NumberFormat("zh-CN");
+  const pageSize = 100;
+  const portable = $("portable-data");
+  const offline = portable ? JSON.parse(portable.textContent) : null;
+  let current = offline ? offline.summary : null;
+  let selected = null;
+  let offset = 0;
+  let generation = 0;
+  let debounce;
+  let exportedPath;
+
+  function el(tag, name, text) {
+    const node = document.createElement(tag);
+    if (name) node.className = name;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function notice(id, text, error = false) {
+    const node = $(id);
+    node.textContent = text;
+    node.classList.toggle("error", error);
+  }
+
+  async function request(path, body) {
+    const config = body === undefined ? {} : {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)
+    };
+    const response = await fetch(path, config);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "请求失败。");
+    return data;
+  }
+
+  function empty(heading, description) {
+    const entry = el("div", "empty");
+    const inner = el("div");
+    inner.append(el("h3", "", heading), el("p", "", description));
+    entry.append(inner);
+    $("messages").replaceChildren(entry);
+  }
+
+  function disablePaging() {
+    $("prev").disabled = true;
+    $("next").disabled = true;
+  }
+
+  function updateConversations() {
+    const nav = $("conversations");
+    nav.replaceChildren();
+    const rows = current.conversations;
+    $("summary").textContent = n.format(current.count) + " 条记录 · " + n.format(rows.length) + " 个会话";
+    const entries = [null, ...rows];
+    for (const entry of entries) {
+      const button = el("button", "conversation");
+      const currentEntry = (!entry && !selected) ||
+        (entry && selected && entry.scope === selected.scope && entry.peer === selected.peer);
+      button.type = "button";
+      button.setAttribute("aria-pressed", String(Boolean(currentEntry)));
+      const title = entry ? entry.label : "全部消息";
+      const label = el("span");
+      label.append(el("span", "conv-name", title), el("span", "conv-scope", entry ? entry.scope : current.name));
+      button.title = title;
+      button.append(el("span", "conv-icon", entry ? entry.scope.slice(0, 1) : "全"), label,
+                    el("span", "count", n.format(entry ? entry.count : current.count)));
+      button.addEventListener("click", () => {
+        selected = entry;
+        offset = 0;
+        updateConversations();
+        refresh();
+      });
+      nav.append(button);
+    }
+    $("heading").textContent = selected ? selected.label : "全部消息";
+  }
+
+  function showImage(url, label) {
+    $("lightbox-label").textContent = label;
+    $("lightbox-image").alt = label;
+    $("lightbox-image").src = url;
+    $("lightbox").showModal();
+  }
+
+  function attachmentNode(item) {
+    const label = item.label || "图片";
+    const name = item.filename ? label + " · " + item.filename : label;
+    const valid = item.url && (offline ? item.url.startsWith("media/") : item.url.startsWith("/media/"));
+    if (!valid) {
+      const unavailable = el("div", "attachment missing");
+      unavailable.append(el("span", "", name + " · 本地原件缺失"));
+      return unavailable;
+    }
+    const button = el("button", "attachment");
+    button.type = "button";
+    if (label.includes("表情") || /^\d+\.png$/i.test(item.filename || "")) button.classList.add("emoji");
+    button.title = name;
+    button.setAttribute("aria-label", "预览 " + name);
+    const image = el("img");
+    image.alt = label;
+    image.loading = "lazy";
+    const caption = el("span", "", label);
+    image.addEventListener("error", () => {
+      image.remove();
+      button.classList.add("missing");
+      button.disabled = true;
+      caption.textContent = name + " · 本地原件缺失或无法读取";
+    });
+    image.src = item.url;
+    button.addEventListener("click", () => showImage(item.url, name));
+    button.append(image, caption);
+    return button;
+  }
+
+  function renderItems(items, more) {
+    if (!items.length) {
+      empty("暂无匹配的消息", "可切换会话或清空搜索词。");
+    } else {
+      const content = document.createDocumentFragment();
+      let day = "";
+      for (const item of items) {
+        const date = /^\d{4}-\d{2}-\d{2}/.test(item.time) ? item.time.slice(0, 10) : "日期未保留";
+        if (day !== date) {
+          content.append(el("div", "day", date));
+          day = date;
+        }
+        const message = el("article", "message");
+        const article = el("div");
+        const byline = el("div", "byline");
+        byline.append(el("strong", "author", item.sender),
+                      el("span", "meta", item.time + (selected ? "" : " · " + item.label)));
+        article.append(byline, el("p", "body", item.body));
+        if (item.attachments.length) {
+          const attachments = el("div", "attachments");
+          attachments.append(...item.attachments.map(attachmentNode));
+          article.append(attachments);
+        }
+        const avatar = el("div", "avatar", Array.from(item.sender || "?")[0]);
+        avatar.setAttribute("aria-hidden", "true");
+        message.append(avatar, article);
+        content.append(message);
+      }
+      $("messages").replaceChildren(content);
+    }
+    $("range").textContent = items.length
+      ? "第 " + n.format(offset + 1) + "–" + n.format(offset + items.length) + " 条 · 北京时间"
+      : "0 条匹配";
+    $("prev").disabled = offset === 0;
+    $("next").disabled = !more;
+  }
+
+  async function refresh() {
+    if (!current) return;
+    const id = ++generation;
+    const q = $("search").value.trim();
+    disablePaging();
+    try {
+      let result;
+      if (offline) {
+        const terms = q.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+        const matches = offline.items.filter(item => {
+          if (selected && (item.scope !== selected.scope || item.peer !== selected.peer)) return false;
+          const text = [item.body, item.sender, item.label].join(" ").toLocaleLowerCase();
+          return terms.every(term => text.includes(term));
+        });
+        result = {items: matches.slice(offset, offset + pageSize), more: matches.length > offset + pageSize};
+      } else {
+        const params = new URLSearchParams({view: current.view, offset, q});
+        if (selected) {
+          params.set("scope", selected.scope);
+          params.set("peer", selected.peer);
+        }
+        result = await request("/api/messages?" + params);
+      }
+      if (id === generation) renderItems(result.items, result.more);
+    } catch (error) {
+      if (id === generation) empty("无法读取消息", error.message);
+    }
+  }
+
+  async function pick(kind, target, feedback) {
+    try {
+      const response = await request("/api/pick", {kind});
+      if (response.path) $(target).value = response.path;
+    } catch (error) {
+      notice(feedback, error.message, true);
+    }
+  }
+
+  $("search").addEventListener("input", () => {
+    clearTimeout(debounce);
+    debounce = setTimeout(() => { offset = 0; refresh(); }, 220);
+  });
+  $("prev").addEventListener("click", () => { offset = Math.max(0, offset - pageSize); refresh(); });
+  $("next").addEventListener("click", () => { offset += pageSize; refresh(); });
+  $("lightbox-close").addEventListener("click", () => $("lightbox").close());
+  $("lightbox").addEventListener("close", () => $("lightbox-image").removeAttribute("src"));
+
+  if (offline) {
+    $("live-actions").hidden = true;
+    $("sources").hidden = true;
+    $("offline-files").hidden = false;
+    $("search").disabled = false;
+    updateConversations();
+    refresh();
+    return;
+  }
+
+  empty("选择一个 QQ 备份目录", "工具直接读取 NT_MSG 中的明文消息库，并从 NT_DATA 查找图片和表情。");
+  $("sources-toggle").addEventListener("click", () => {
+    $("sources").hidden = !$("sources").hidden;
+    $("sources-toggle").setAttribute("aria-expanded", String(!$("sources").hidden));
+  });
+  $("pick-backup").addEventListener("click", () => pick("directory", "backup-folder", "notice"));
+  $("pick-database").addEventListener("click", () => pick("database", "database", "notice"));
+  $("pick-library").addEventListener("click", () => pick("directory", "library", "notice"));
+  $("pick-library-db").addEventListener("click", () => pick("database", "library", "notice"));
+  $("pick-destination").addEventListener("click", () => pick("directory", "destination", "pack-notice"));
+  let opening = false;
+  async function openSource(source) {
+    if (opening) return;
+    opening = true;
+    const hadSource = Boolean(current);
+    $("open-folder").disabled = true;
+    $("open-database").disabled = true;
+    $("pack-open").disabled = true;
+    notice("notice", "正在读取和解码本地数据库…");
+    try {
+      current = await request("/api/open", source);
+      selected = null;
+      offset = 0;
+      $("search").value = "";
+      $("search").disabled = false;
+      $("pack-open").disabled = false;
+      let message = "已打开 " + current.name + "，读取 " + n.format(current.count) + " 条记录。";
+      if (current.backup_folder && !current.media_folder) message += " 目录内没有 NT_DATA。";
+      if (current.settings_error) message += " " + current.settings_error;
+      notice("notice", message, Boolean(current.settings_error));
+      updateConversations();
+      refresh();
+    } catch (error) {
+      $("pack-open").disabled = !hadSource;
+      notice("notice", error.message, true);
+    } finally {
+      opening = false;
+      $("open-folder").disabled = false;
+      $("open-database").disabled = false;
+    }
+  }
+
+  function openFolder() {
+    const folder = $("backup-folder").value.trim();
+    if (!folder) {
+      notice("notice", "请选择或填写备份目录。", true);
+      return;
+    }
+    return openSource({folder, remember: true});
+  }
+
+  $("open-folder").addEventListener("click", openFolder);
+  $("backup-folder").addEventListener("keydown", event => {
+    if (event.key === "Enter") openFolder();
+  });
+  $("open-database").addEventListener("click", () =>
+    openSource({database: $("database").value, library: $("library").value}));
+  request("/api/settings").then(settings => {
+    if (settings.folder && !$("backup-folder").value) {
+      $("backup-folder").value = settings.folder;
+      return openFolder();
+    }
+  }).catch(() => notice("notice", "请填写或选择备份目录。"));
+  $("pack-open").addEventListener("click", () => $("pack-dialog").showModal());
+  $("pack-close").addEventListener("click", () => $("pack-dialog").close());
+  $("pack-confirm").addEventListener("click", async () => {
+    const button = $("pack-confirm");
+    button.disabled = true;
+    notice("pack-notice", "正在整理聊天和本地媒体…");
+    try {
+      const result = await request("/api/package", {view: current.view, folder: $("destination").value});
+      exportedPath = result.path;
+      $("export-summary").textContent = "已保存 " + n.format(result.records) + " 条记录 · " +
+        n.format(result.available) + " 个媒体引用可查看 · " + n.format(result.missing) + " 个原件缺失";
+      $("export-path").textContent = result.path;
+      $("export-result").hidden = false;
+      $("pack-dialog").close();
+      notice("pack-notice", "打包整个数据库，包含离线网页、明文数据、SQLite 副本和可用媒体。");
+    } catch (error) {
+      notice("pack-notice", error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  $("reveal").addEventListener("click", async () => {
+    try {
+      await request("/api/reveal", {folder: exportedPath});
+    } catch (error) {
+      $("export-summary").textContent = error.message;
+    }
+  });
+})();
+</script>
+</body>
+</html>
+
