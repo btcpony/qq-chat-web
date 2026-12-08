@@ -136,38 +136,32 @@ class MediaCache:
 
     @lru_cache(maxsize=4)
     def _bytes_for(self, filename, hint, emoji):
-        if emoji is not None:
-            for root in [*self.roots, self.folder]:
-                base = root / "Emoji" / "BaseEmojiSyastems" / "EmojiSystermResource" / str(emoji)
-                for variant in ("apng", "png"):
-                    data = read_image(base / variant / filename)
-                    if data:
-                        return data
-            if not self.library:
-                return None
-        if not filename or Path(filename).suffix.lower() not in IMAGE_SUFFIXES:
-            return None
-        hinted = self.hinted_path(Attachment(0, "", filename, hint))
-        if hinted:
-            data = read_image(hinted)
-            if data:
-                return data
-        direct = self.folder / filename
-        with suppress(OSError, ValueError):
-            if direct.resolve().is_relative_to(self.folder):
-                data = read_image(direct)
-                if data:
-                    return data
-        if self.index is None:
-            self.build_index()
-        candidates = self.index.get(cache_stem(Path(filename)), [])
-        for path in sorted(candidates, key=lambda p: (
-            p.name.lower() != filename.lower(), "ori" not in {part.casefold() for part in p.parts}
-        )):
+        for path in self.candidate_paths(filename, hint, emoji):
             data = read_image(path)
             if data:
                 return data
         return None
 
-
-
+    def candidate_paths(self, filename, hint, emoji):
+        if emoji is not None:
+            for root in [*self.roots, self.folder]:
+                base = root / "Emoji" / "BaseEmojiSyastems" / "EmojiSystermResource" / str(emoji)
+                for variant in ("apng", "png"):
+                    yield base / variant / filename
+            if not self.library:
+                return
+        if not filename or Path(filename).suffix.lower() not in IMAGE_SUFFIXES:
+            return
+        hinted = self.hinted_path(Attachment(0, "", filename, hint))
+        if hinted:
+            yield hinted
+        direct = self.folder / filename
+        with suppress(OSError, ValueError):
+            if direct.resolve().is_relative_to(self.folder):
+                yield direct
+        if self.index is None:
+            self.build_index()
+        candidates = self.index.get(cache_stem(Path(filename)), [])
+        yield from sorted(candidates, key=lambda path: (
+            path.name.lower() != filename.lower(), "ori" not in {part.casefold() for part in path.parts}
+        ))

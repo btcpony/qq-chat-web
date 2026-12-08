@@ -46,13 +46,9 @@ h1 { font-size:1.3rem; letter-spacing:.01em; }
 .sources { padding:17px 18px 15px; margin-bottom:14px; }
 .sources h2 { font-size:1.08rem; margin-bottom:13px; }
 .backup-fields { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; align-items:end; }
-.manual { margin-top:14px; border-top:1px solid var(--line); padding-top:10px; }
-.manual summary { cursor:pointer; color:var(--accent); font-size:.88rem; }
-.manual .fields { margin-top:12px; }
 .fields { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.14fr) auto; gap:14px; align-items:end; }
 .field { display:flex; flex-direction:column; min-width:0; gap:6px; }
 .field label,.label { font-size:.9rem; font-weight:600; }
-.optional { color:var(--sub); font-weight:400; }
 .pathbox { display:flex; align-items:stretch; border:1px solid #b6c8da; border-radius:9px; background:#fbfcfe; }
 .pathbox input { border:0; background:transparent; min-width:0; flex:1; padding:9px 10px; }
 .pathbox button { border:0; border-inline-start:1px solid #d9e4ee; background:none; padding:0 9px; color:#2259a5; font-size:.83rem; white-space:nowrap; }
@@ -60,9 +56,6 @@ h1 { font-size:1.3rem; letter-spacing:.01em; }
 .pathbox input:focus-visible { outline-offset:-2px; }
 .notice { margin-top:9px; min-height:1.4em; font-size:.88rem; line-height:1.5; color:var(--sub); overflow-wrap:anywhere; }
 .error { color:var(--danger); }
-.export-result { padding:12px 15px; margin-bottom:14px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.export-result strong { display:block; margin-bottom:4px; }
-.export-result code { overflow-wrap:anywhere; display:block; }
 .workspace { display:grid; grid-template-columns:minmax(200px,278px) minmax(0,1fr); gap:14px; align-items:start; }
 .sessions { padding:12px 9px; position:sticky; top:12px; }
 .sessions h2 { padding:5px 10px 7px; font-size:1rem; }
@@ -80,6 +73,9 @@ h1 { font-size:1.3rem; letter-spacing:.01em; }
 .conv-scope,.count { color:var(--sub); font-size:.82rem; }
 .view { min-height:440px; }
 .view-head { padding:15px 20px; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:13px; flex-wrap:wrap; }
+.filters { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.date-filter { display:flex; align-items:center; gap:7px; }
+.date-filter input { padding:7px 9px; border:1px solid #b6c8da; border-radius:8px; }
 .view-head h2 { font-size:1.18rem; overflow-wrap:anywhere; }
 .search { display:flex; align-items:center; gap:7px; min-width:min(100%,270px); }
 .search input { width:100%; padding:8px 10px; border:1px solid #b6c8da; border-radius:8px; }
@@ -119,7 +115,6 @@ dialog .row-actions { justify-content:flex-end; margin-top:14px; }
   .sessions { position:static; }
   #conversations { display:flex; overflow:auto; }
   .conversation { width:auto; flex:0 0 auto; max-width:210px; }
-  .export-result { align-items:start; flex-direction:column; }
   .view-head,.footer { padding-inline:12px; }
   .search { width:100%; }
 }
@@ -131,10 +126,6 @@ dialog .row-actions { justify-content:flex-end; margin-top:14px; }
     <div class="brand">
       <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-5 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z"/><path d="M7 9h10m-10 4h7"/></svg></span>
       <h1>QQ 聊天查看器</h1>
-    </div>
-    <div class="actions" id="live-actions">
-      <button class="button" type="button" id="sources-toggle" aria-controls="sources" aria-expanded="true">数据库与图片库</button>
-      <button class="button primary" type="button" id="pack-open" disabled>打包到文件夹</button>
     </div>
     <div class="files" id="offline-files" hidden>
       <a class="button" href="messages.json" download>明文 JSON</a>
@@ -152,25 +143,6 @@ dialog .row-actions { justify-content:flex-end; margin-top:14px; }
       <button class="button primary" type="button" id="open-folder">直接打开</button>
     </div>
     <p id="notice" class="notice" role="status">首次打开后会记住该目录，下次启动自动读取。</p>
-    <details class="manual">
-      <summary>手动选择数据库与图片库</summary>
-      <div class="fields">
-      <div class="field">
-        <label for="database">已解密的数据库</label>
-        <div class="pathbox"><input id="database" autocomplete="off" placeholder="例如 nt_msg_plain.db"><button type="button" id="pick-database">选择文件</button></div>
-      </div>
-      <div class="field">
-        <label for="library">本地图片库 <span class="optional">可选</span></label>
-        <div class="pathbox"><input id="library" autocomplete="off" placeholder="图片文件夹或聊天归档数据库"><button type="button" id="pick-library">文件夹</button><button type="button" id="pick-library-db">数据库</button></div>
-      </div>
-        <button class="button" type="button" id="open-database">打开数据库</button>
-      </div>
-    </details>
-  </section>
-
-  <section class="panel export-result" id="export-result" hidden aria-live="polite">
-    <div><strong id="export-summary"></strong><code id="export-path"></code></div>
-    <button class="button" type="button" id="reveal">打开保存位置</button>
   </section>
 
   <div class="workspace">
@@ -182,7 +154,11 @@ dialog .row-actions { justify-content:flex-end; margin-top:14px; }
     <main class="panel view">
       <header class="view-head">
         <h2 id="heading">全部消息</h2>
-        <label class="search" for="search"><span>搜索</span><input type="search" id="search" placeholder="正文、发送者或群名" disabled></label>
+        <div class="filters">
+          <label class="search" for="search"><span>搜索</span><input type="search" id="search" placeholder="正文、发送者或群名" disabled></label>
+          <label class="date-filter" for="day">日期 <input type="date" id="day" disabled></label>
+          <button class="button" type="button" id="clear-day" hidden>清除日期</button>
+        </div>
       </header>
       <div id="messages"></div>
       <footer class="footer">
@@ -195,19 +171,6 @@ dialog .row-actions { justify-content:flex-end; margin-top:14px; }
     </main>
   </div>
 </div>
-
-<dialog id="pack-dialog" aria-labelledby="pack-title">
-  <h2 id="pack-title">打包聊天记录</h2>
-  <div class="field">
-    <label for="destination">保存到本地文件夹</label>
-    <div class="pathbox"><input id="destination" autocomplete="off" placeholder="选择一个已存在的保存目录"><button type="button" id="pick-destination">选择文件夹</button></div>
-  </div>
-  <p class="notice" id="pack-notice">打包整个数据库，包含离线网页、明文数据、SQLite 副本和可用媒体。</p>
-  <div class="row-actions">
-    <button class="button" type="button" id="pack-close">关闭</button>
-    <button class="button primary" type="button" id="pack-confirm">开始打包</button>
-  </div>
-</dialog>
 
 <dialog id="lightbox" aria-label="图片预览">
   <header><strong id="lightbox-label"></strong><button class="button" type="button" id="lightbox-close">关闭</button></header>
@@ -228,7 +191,7 @@ dialog .row-actions { justify-content:flex-end; margin-top:14px; }
   let offset = 0;
   let generation = 0;
   let debounce;
-  let exportedPath;
+  let opening = false;
 
   function el(tag, name, text) {
     const node = document.createElement(tag);
@@ -334,7 +297,7 @@ dialog .row-actions { justify-content:flex-end; margin-top:14px; }
 
   function renderItems(items, more) {
     if (!items.length) {
-      empty("暂无匹配的消息", "可切换会话或清空搜索词。");
+      empty("暂无匹配的消息", "可切换会话、清除日期或清空搜索词。");
     } else {
       const content = document.createDocumentFragment();
       let day = "";
@@ -373,6 +336,8 @@ dialog .row-actions { justify-content:flex-end; margin-top:14px; }
     if (!current) return;
     const id = ++generation;
     const q = $("search").value.trim();
+    const day = $("day").value;
+    $("clear-day").hidden = !day;
     disablePaging();
     try {
       let result;
@@ -380,12 +345,13 @@ dialog .row-actions { justify-content:flex-end; margin-top:14px; }
         const terms = q.toLocaleLowerCase().split(/\s+/).filter(Boolean);
         const matches = offline.items.filter(item => {
           if (selected && (item.scope !== selected.scope || item.peer !== selected.peer)) return false;
+          if (day && item.time.slice(0, 10) !== day) return false;
           const text = [item.body, item.sender, item.label].join(" ").toLocaleLowerCase();
           return terms.every(term => text.includes(term));
         });
         result = {items: matches.slice(offset, offset + pageSize), more: matches.length > offset + pageSize};
       } else {
-        const params = new URLSearchParams({view: current.view, offset, q});
+        const params = new URLSearchParams({view: current.view, offset, q, day});
         if (selected) {
           params.set("scope", selected.scope);
           params.set("peer", selected.peer);
@@ -411,60 +377,60 @@ dialog .row-actions { justify-content:flex-end; margin-top:14px; }
     clearTimeout(debounce);
     debounce = setTimeout(() => { offset = 0; refresh(); }, 220);
   });
+  $("day").addEventListener("change", () => { offset = 0; refresh(); });
+  $("clear-day").addEventListener("click", () => {
+    $("day").value = "";
+    offset = 0;
+    refresh();
+  });
   $("prev").addEventListener("click", () => { offset = Math.max(0, offset - pageSize); refresh(); });
   $("next").addEventListener("click", () => { offset += pageSize; refresh(); });
   $("lightbox-close").addEventListener("click", () => $("lightbox").close());
+  $("lightbox").addEventListener("click", event => {
+    const dialog = event.currentTarget;
+    if (event.target !== dialog) return;
+    const bounds = dialog.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right ||
+        event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
+  });
   $("lightbox").addEventListener("close", () => $("lightbox-image").removeAttribute("src"));
 
   if (offline) {
-    $("live-actions").hidden = true;
     $("sources").hidden = true;
     $("offline-files").hidden = false;
     $("search").disabled = false;
+    $("day").disabled = false;
     updateConversations();
     refresh();
     return;
   }
 
   empty("选择一个 QQ 备份目录", "工具直接读取 NT_MSG 中的明文消息库，并从 NT_DATA 查找图片和表情。");
-  $("sources-toggle").addEventListener("click", () => {
-    $("sources").hidden = !$("sources").hidden;
-    $("sources-toggle").setAttribute("aria-expanded", String(!$("sources").hidden));
-  });
   $("pick-backup").addEventListener("click", () => pick("directory", "backup-folder", "notice"));
-  $("pick-database").addEventListener("click", () => pick("database", "database", "notice"));
-  $("pick-library").addEventListener("click", () => pick("directory", "library", "notice"));
-  $("pick-library-db").addEventListener("click", () => pick("database", "library", "notice"));
-  $("pick-destination").addEventListener("click", () => pick("directory", "destination", "pack-notice"));
-  let opening = false;
   async function openSource(source) {
     if (opening) return;
     opening = true;
-    const hadSource = Boolean(current);
     $("open-folder").disabled = true;
-    $("open-database").disabled = true;
-    $("pack-open").disabled = true;
     notice("notice", "正在读取和解码本地数据库…");
     try {
       current = await request("/api/open", source);
       selected = null;
       offset = 0;
       $("search").value = "";
+      $("day").value = "";
       $("search").disabled = false;
-      $("pack-open").disabled = false;
+      $("day").disabled = false;
       let message = "已打开 " + current.name + "，读取 " + n.format(current.count) + " 条记录。";
-      if (current.backup_folder && !current.media_folder) message += " 目录内没有 NT_DATA。";
+      if (!current.media_folder) message += " 目录内没有 NT_DATA。";
       if (current.settings_error) message += " " + current.settings_error;
       notice("notice", message, Boolean(current.settings_error));
       updateConversations();
       refresh();
     } catch (error) {
-      $("pack-open").disabled = !hadSource;
       notice("notice", error.message, true);
     } finally {
       opening = false;
       $("open-folder").disabled = false;
-      $("open-database").disabled = false;
     }
   }
 
@@ -481,42 +447,13 @@ dialog .row-actions { justify-content:flex-end; margin-top:14px; }
   $("backup-folder").addEventListener("keydown", event => {
     if (event.key === "Enter") openFolder();
   });
-  $("open-database").addEventListener("click", () =>
-    openSource({database: $("database").value, library: $("library").value}));
   request("/api/settings").then(settings => {
     if (settings.folder && !$("backup-folder").value) {
       $("backup-folder").value = settings.folder;
-      return openFolder();
+      return openSource({folder: settings.folder});
     }
   }).catch(() => notice("notice", "请填写或选择备份目录。"));
-  $("pack-open").addEventListener("click", () => $("pack-dialog").showModal());
-  $("pack-close").addEventListener("click", () => $("pack-dialog").close());
-  $("pack-confirm").addEventListener("click", async () => {
-    const button = $("pack-confirm");
-    button.disabled = true;
-    notice("pack-notice", "正在整理聊天和本地媒体…");
-    try {
-      const result = await request("/api/package", {view: current.view, folder: $("destination").value});
-      exportedPath = result.path;
-      $("export-summary").textContent = "已保存 " + n.format(result.records) + " 条记录 · " +
-        n.format(result.available) + " 个媒体引用可查看 · " + n.format(result.missing) + " 个原件缺失";
-      $("export-path").textContent = result.path;
-      $("export-result").hidden = false;
-      $("pack-dialog").close();
-      notice("pack-notice", "打包整个数据库，包含离线网页、明文数据、SQLite 副本和可用媒体。");
-    } catch (error) {
-      notice("pack-notice", error.message, true);
-    } finally {
-      button.disabled = false;
-    }
-  });
-  $("reveal").addEventListener("click", async () => {
-    try {
-      await request("/api/reveal", {folder: exportedPath});
-    } catch (error) {
-      $("export-summary").textContent = error.message;
-    }
-  });
+
 })();
 </script>
 </body>

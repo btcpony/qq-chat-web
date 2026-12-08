@@ -3,7 +3,7 @@
 import argparse
 from contextlib import closing
 from dataclasses import asdict
-from datetime import datetime
+from datetime import date, datetime, time, timedelta, timezone
 import hashlib
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -26,6 +26,9 @@ from . import media, message_codec as codec
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = PACKAGE_DIR.parent
+DEFAULT_FOLDER = PROJECT_DIR.parent / "data" / "qq"
+DEFAULT_PORT = 8765
+BEIJING = timezone(timedelta(hours=8))
 PAGE_SIZE = 100
 PORTABLE_MARKER = "<!--PORTABLE_DATA-->"
 TABLES = {
@@ -113,7 +116,8 @@ def backup_source(folder):
     if container and container.is_dir():
         for parent, dirs, files in os.walk(container, followlinks=False):
             directory = Path(parent)
-            dirs[:] = [name for name in dirs if not (directory / name).is_junction()]
+            if hasattr(Path, "is_junction"):
+                dirs[:] = [name for name in dirs if not (directory / name).is_junction()]
             for name in files:
                 add(directory / name, allow_other_db=True)
     readable = []
@@ -281,11 +285,21 @@ class ChatView:
         return {"view": self.id, "name": self.source.name,
                 "count": sum(item["count"] for item in conversations), "conversations": conversations}
 
-    def records(self, scope="", peer="", query="", offset=0, packaging=False):
+    def records(self, scope="", peer="", query="", offset=0, packaging=False, day=""):
         conditions, params = [], []
         if scope:
             conditions.append("scope=? AND peer=?")
             params.extend((scope, peer))
+        if day:
+            if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", day):
+                raise ValueError("日期格式应为 YYYY-MM-DD。")
+            try:
+                start = datetime.combine(date.fromisoformat(day), time.min, BEIJING)
+                end = start + timedelta(days=1)
+            except (ValueError, OverflowError):
+                raise ValueError("请选择有效日期。") from None
+            conditions.append("sent_at > 0 AND sent_at >= ? AND sent_at < ?")
+            params.extend((int(start.timestamp()), int(end.timestamp())))
         for word in query.casefold().split()[:15]:
             conditions.append("instr(lower(body || char(10) || sender || char(10) || label), ?) > 0")
             params.append(word)
@@ -453,8 +467,8 @@ def choose_path(kind):
 
 
 class ViewerServer(ThreadingHTTPServer):
-    def __init__(self, workspace, folder=None, settings=None):
-        super().__init__(("127.0.0.1", 0), Handler)
+    def __init__(self, workspace, folder=None, settings=None, port=0):
+        super().__init__(("127.0.0.1", port), Handler)
         self.workspace = workspace
         self.settings = settings or PROJECT_DIR / "qq_viewer_settings.json"
         self.folder_override = str(folder) if folder else None
@@ -463,6 +477,7 @@ class ViewerServer(ThreadingHTTPServer):
         self.host = f"127.0.0.1:{self.server_port}"
         self.cookie = f"qq_chat_{self.server_port}"
         self.views = {}
+        self.views_lock = Lock()
         self.packages = set()
         self.picker_lock = Lock()
 
@@ -510,7 +525,18 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
+        if url.path == "/chat" and self.headers.get("Host") == self.server.host:
+            self.reply(b'<!doctype html><meta charset="utf-8"><script>location.replace("/")</script>'
+                       b'<a href="/">QQ Chat</a>', "text/html; charset=utf-8")
+            return
         if not self.admitted():
+            if url.path == "/" and self.headers.get("Host") == self.server.host:
+                self.reply('<!doctype html><html lang="zh-CN"><meta charset="utf-8">'
+                           '<title>QQ 聊天记录</title><h1>请先启动 QQ 聊天查看器</h1>'
+                           '<p>运行 qq-chat-web 中的 start.sh，并在同一浏览器打开启动时显示的地址。</p>'
+                           '<p><a href="/">重新打开聊天记录</a></p></html>'.encode("utf-8"),
+                           "text/html; charset=utf-8", 403)
+                return
             self.json_reply({"error": "请从本地启动器打开工具。"}, 403)
             return
         try:
@@ -518,18 +544,22 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(self.server.template.encode("utf-8"), "text/html; charset=utf-8")
             elif url.path == "/api/settings":
                 folder = saved_folder(self.server.settings)
-                self.json_reply({"folder": self.server.folder_override or folder,
-                                 "remember": bool(folder and not self.server.folder_override)})
+                if not folder or not Path(folder).is_dir():
+                    folder = str(DEFAULT_FOLDER) if DEFAULT_FOLDER.is_dir() else None
+                self.json_reply({"folder": self.server.folder_override or folder})
             elif url.path == "/api/messages":
-                view = self.server.views[args.get("view")]
-                offset = int(args.get("offset", "0"))
-                if not 0 <= offset <= 2**31:
-                    raise ValueError("页码超出范围。")
-                self.json_reply(view.route_records(scope=args.get("scope", ""), peer=args.get("peer", ""),
-                                                   query=args.get("q", ""), offset=offset))
+                with self.server.views_lock:
+                    view = self.server.views[args.get("view")]
+                    offset = int(args.get("offset", "0"))
+                    if not 0 <= offset <= 2**31:
+                        raise ValueError("页码超出范围。")
+                    result = view.route_records(scope=args.get("scope", ""), peer=args.get("peer", ""),
+                                                query=args.get("q", ""), offset=offset, day=args.get("day", ""))
+                self.json_reply(result)
             elif match := re.fullmatch(r"/media/([a-f0-9]{24})/(\d{1,16})/(\d{1,10})", url.path):
-                view = self.server.views[match[1]]
-                payload = view.routed_asset(int(match[2]), int(match[3]))
+                with self.server.views_lock:
+                    view = self.server.views[match[1]]
+                    payload = view.routed_asset(int(match[2]), int(match[3]))
                 kind = media_format(payload)
                 if kind:
                     self.reply(payload, kind[1])
@@ -564,22 +594,24 @@ class Handler(BaseHTTPRequestHandler):
                     library = self.local_path(data["library"], "图片库") if data.get("library") else None
                     if library and not library.is_dir() and not is_sqlite(library):
                         raise ValueError("图片库应为本地文件夹或图片归档 SQLite 文件。")
-                view = ChatView(source, library, self.server.workspace, backup_root=backup_root)
-                self.server.views[view.id] = view
-                result = view.summary()
-                if backup_root:
-                    result["backup_folder"] = str(backup_root)
-                    result["media_folder"] = str(library) if library else None
-                    if data.get("remember") and saved_folder(self.server.settings) != str(backup_root):
-                        try:
-                            save_folder(self.server.settings, backup_root)
-                            self.server.folder_override = None
-                        except OSError:
-                            result["settings_error"] = "目录已打开，但无法更新默认目录设置。"
+                with self.server.views_lock:
+                    view = ChatView(source, library, self.server.workspace, backup_root=backup_root)
+                    self.server.views[view.id] = view
+                    result = view.summary()
+                    if backup_root:
+                        result["backup_folder"] = str(backup_root)
+                        result["media_folder"] = str(library) if library else None
+                        if data.get("remember") and saved_folder(self.server.settings) != str(backup_root):
+                            try:
+                                save_folder(self.server.settings, backup_root)
+                                self.server.folder_override = None
+                            except OSError:
+                                result["settings_error"] = "目录已打开，但无法更新默认目录设置。"
                 self.json_reply(result)
             elif path == "/api/package":
                 destination = self.local_path(data.get("folder"), "保存目录")
-                result = self.server.views[data.get("view")].package(destination, self.server.template)
+                with self.server.views_lock:
+                    result = self.server.views[data.get("view")].package(destination, self.server.template)
                 self.server.packages.add(result["path"])
                 self.json_reply(result)
             elif path == "/api/reveal":
@@ -621,6 +653,8 @@ def main():
     parser = argparse.ArgumentParser(description="QQ 聊天记录本地网页查看和打包")
     parser.add_argument("--pick", choices=("directory", "database"), help=argparse.SUPPRESS)
     parser.add_argument("--no-browser", action="store_true", help="只启动服务，不自动打开浏览器")
+    parser.add_argument("--refresh-calendar", action="store_true", help="生成旅行日历的离线聊天索引")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="本机端口（默认 8765，0 表示自动分配）")
     parser.add_argument("--folder", type=Path, help="启动后直接打开指定的 QQ 备份目录")
     parser.add_argument("backup", nargs="?", type=Path, help="也可直接传入备份目录")
     args = parser.parse_args()
@@ -630,7 +664,19 @@ def main():
     if args.pick:
         print(json.dumps(choose_path(args.pick), ensure_ascii=False))
         return
-    with tempfile.TemporaryDirectory(prefix="qq-chat-web-") as temp, ViewerServer(Path(temp), folder=folder.resolve() if folder else None) as server:
+    if args.refresh_calendar:
+        from .calendar_export import export_calendar
+
+        backup_root = (folder or DEFAULT_FOLDER).resolve()
+        try:
+            output = export_calendar(backup_root)
+        except (OSError, ValueError, sqlite3.Error) as error:
+            parser.exit(1, f"生成聊天索引失败：{error}\n")
+        print(f"已更新聊天索引：{output}")
+        return
+    with tempfile.TemporaryDirectory(prefix="qq-chat-web-") as temp, ViewerServer(
+        Path(temp), folder=folder.resolve() if folder else None, port=args.port
+    ) as server:
         address = f"http://{server.host}/?open={server.token}"
         print("QQ 聊天网页 · 关闭此窗口退出", flush=True)
         print(address, flush=True)

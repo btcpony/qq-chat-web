@@ -5,8 +5,8 @@ project_dir=$(CDPATH='' cd -P "$(dirname "$0")" && pwd)
 qq_python=${QQ_CHAT_PYTHON:-python3}
 
 if ! command -v "$qq_python" >/dev/null 2>&1 ||
-   ! "$qq_python" -c 'import sys; sys.exit(sys.version_info < (3, 12))' >/dev/null 2>&1; then
-    printf '%s\n' '需要 Python 3.12 或更新版本。可用 QQ_CHAT_PYTHON 指定 Python 的路径。' >&2
+   ! "$qq_python" -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1; then
+    printf '%s\n' '需要 Python 3.11 或更新版本。可用 QQ_CHAT_PYTHON 指定 Python 的路径。' >&2
     exit 1
 fi
 
