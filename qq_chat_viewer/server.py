@@ -415,6 +415,27 @@ class ChatView:
                     number += 1
         return {"path": str(final), "records": summary["count"], "available": available, "missing": missing}
 
+def reveal_folder(folder):
+    if sys.platform == "win32":
+        os.startfile(folder)
+        return
+
+    command = {"darwin": "open", "linux": "xdg-open"}.get(sys.platform)
+    executable = shutil.which(command) if command else None
+    if not executable:
+        raise OSError("未找到系统文件管理器。可以使用网页显示的保存路径。")
+    try:
+        subprocess.run(
+            [executable, folder],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=True,
+            timeout=12,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        raise OSError("无法打开系统文件管理器。可以使用网页显示的保存路径。") from error
+
+
 def choose_path(kind):
     import tkinter as tk
     from tkinter import filedialog
@@ -565,7 +586,7 @@ class Handler(BaseHTTPRequestHandler):
                 folder = data.get("folder")
                 if not isinstance(folder, str) or folder not in self.server.packages:
                     raise ValueError("只能打开本次打包生成的文件夹。")
-                os.startfile(folder)
+                reveal_folder(folder)
                 self.json_reply({"ok": True})
             elif path == "/api/pick":
                 kind = data.get("kind")
